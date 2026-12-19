@@ -1,138 +1,35 @@
-# Andaaz Se 🍲
+# Andaaz Se — AI Core, Types, Utilities & Assets Bundle
 
-### Some recipes are measured. Some are remembered. And some are passed down, andaaz se.
+This archive contains every project file **except** the frontend UI (`index.html`, `src/main.tsx`, `src/index.css`, `src/App.tsx`, `src/components/*`) and the backend server (`server.ts`).
 
-**Andaaz Se** is a family recipe preservation platform designed to bring generations together through food, memories, and the unique cooking styles passed down within families.
+## Included Files
 
-It aims to transform cooking videos, voice recordings, and family recipes into beautifully organised digital recipe diaries — preserving not just the ingredients and instructions, but the personal touch behind every dish.
+### 1. AI Model, Prompts, Schema & Agent Logic
+- `src/server/prompt.ts` — Core Andaaz Se system instruction, clarification reconciliation prompt, and strict JSON response schema (`ANDAAZ_RESPONSE_SCHEMA`).
+- `src/server/agent.ts` — AI Recipe Agent system prompt, 6 tool definitions (active recipe, archive search, scaling, shopping list, timeline, recipe draft), and the multi-turn tool-calling runner (`runRecipeAgent`).
 
----
+### 2. Shared TypeScript Contracts
+- `src/types/andaaz.ts` — Types for multimodal analysis input/output, audio/visual sync timeline, ingredients, steps, cultural preservation, uncertainty report, and saved records.
+- `src/types/agent.ts` — Types for Recipe Agent chat messages, tool traces, and structured artifact cards.
 
-## ✨ About the Project
+### 3. Media Processing & Helper Utilities
+- `src/lib/mediaUtils.ts` — Browser-side adaptive scene-change video keyframe extractor and 16 kHz mono WAV audio extractor from video files.
+- `src/lib/samplePresets.ts` — 3 sample Hinglish/regional cooking demonstrations for testing.
+- `src/lib/exporters.ts` — Markdown recipe monograph exporter and download helper.
+- `src/lib/storage.ts` — `localStorage` persistence helper for the heirloom archive.
 
-Every family has recipes that are remembered rather than measured. A pinch of this, a little of that, and instructions that have been passed down through generations.
+### 4. Editorial Image Assets
+- `src/assets/images/hero_kitchen_hands_1797651501670.jpg`
+- `src/assets/images/sample_tadka_dal_1797651502290.jpg`
+- `src/assets/images/sample_poha_kadhai_1797651501931.jpg`
+- `src/assets/images/sample_pickle_spices_1797651502768.jpg`
 
-Andaaz Se aims to preserve these recipes digitally so that family members can access, share, and revisit them from anywhere.
+### 5. Config & Environment Template
+- `.env.example`
+- `metadata.json`
+- `package.json`
+- `tsconfig.json`
+- `vite.config.ts`
 
-Rather than simply storing recipes, the platform focuses on preserving the original cooking style and memories associated with them.
-
-## 🌿 Key Features
-
-- **Family Recipe Diaries:** Organise recipes into individual family diaries, such as Dadi's Recipes, Nani's Recipes, and Mumma's Recipes.
-- **Video-Based Recipe Creation:** Convert cooking videos into structured recipes.
-- **Voice-Based Recipe Input:** Capture recipes through spoken instructions and recordings.
-- **AI-Assisted Recipe Structuring:** Transform natural cooking instructions into organised ingredients and steps while preserving the cook's original andaaz.
-- **Estimated Quantities:** Identify vague ingredient quantities without inventing exact measurements.
-- **Cooking Memories:** Preserve cooking videos, photographs, and personal notes.
-- **Shared Family Access:** Allow family members to access their shared recipe collection.
-
-*Note: Some features are planned for backend and AI integration and are not yet fully operational.*
-
-## 🛠️ Technology Stack
-
-### Frontend
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-
-### Planned Backend & AI Technologies
-- Amazon Web Services (AWS)
-- Amazon S3
-- Amazon Cognito
-- Amazon DynamoDB
-- AWS Lambda and API Gateway
-- Amazon Transcribe
-- Amazon Bedrock
-- Strands Agents
-- FFmpeg
-
-*The backend and AI integrations are under development. The technologies listed here represent the intended architecture, not necessarily completed integrations.*
-
-## 🏗️ Project Architecture
-
-The proposed workflow:
-
-1. A family member uploads a cooking video or provides a voice recording.
-2. The backend processes the media.
-3. Speech transcription and video-frame extraction generate source information.
-4. An AI agent structures the recipe while preserving the original cooking instructions.
-5. The family member reviews and edits the generated recipe.
-6. The approved recipe is saved in the appropriate family diary.
-
-## 🚀 Getting Started
-
-To run the frontend locally:
-
-### Prerequisites
-- Node.js
-- npm
-- Git
-
-### Installation
-
-Clone the repository:
-
-```bash
-git clone https://github.com/vijayanandanisingh/Andaaz-Se.git
-```
-
-Navigate to the frontend directory:
-
-```bash
-cd Andaaz-Se/web-app
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Start the development server:
-
-```bash
-npm run dev
-```
-
-Open the local URL displayed in your terminal, usually:
-
-```text
-http://localhost:5173/
-```
-
-## 📁 Project Structure
-
-```text
-Andaaz-Se/
-└── web-app/
-    ├── public/
-    ├── src/
-    │   ├── assets/
-    │   ├── components/
-    │   ├── App.tsx
-    │   └── index.css
-    ├── package.json
-    ├── index.html
-    └── vite.config.ts
-```
-
-*The structure may evolve as development continues.*
-
-## 👥 Team Contributions
-
-| Team Member | Role | Key Responsibilities |
-|---|---|---|
-| Vijaya Nandani Singh | **Frontend Engineer & Application Integration Lead** | Frontend architecture, React + TypeScript development, UI/UX implementation, reusable components, GitHub repository setup, and frontend–backend–AI integration coordination. |
-| Sonali | **Backend & Cloud Infrastructure Engineer** | AWS architecture, API development, media storage, video processing, speech transcription, and backend infrastructure. |
-| Vidhi Chandra | **AI Engineer & Intelligent Recipe Processing** | Strands Agents, Amazon Bedrock integration, AI-powered recipe structuring, transcript analysis, and intelligent ingredient estimation. |
-
-## 🎯 Our Vision
-
-To make sure that no family recipe, cooking tradition, or little kitchen secret gets lost with time.
-
-Because some of the best recipes don't come from cookbooks. They come from home.
-
----
-
-**Andaaz Se — Preserving recipes, memories, and generations.**
+## Note
+Set `GEMINI_API_KEY` server-side before calling `ai.interactions.create` with model `gemini-helium`.

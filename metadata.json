@@ -1,0 +1,6 @@
+{
+  "name": "Andaaz Se",
+  "description": "Multimodal cooking intelligence that converts informal cooking demonstrations into structured, reproducible recipes while preserving traditional knowledge and regional expressions.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
