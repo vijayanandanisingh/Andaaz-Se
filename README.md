@@ -1,138 +1,37 @@
-# Andaaz Se 🍲
+# Andaaz Se — AI Core & Shared Package (Updated, No Frontend UI / No Express Server)
 
-### Some recipes are measured. Some are remembered. And some are passed down, andaaz se.
+This archive contains the latest updated Andaaz Se AI intelligence, prompts, schemas, RAG culinary knowledge base, Recipe Agent tool loop, shared TypeScript types, media preprocessing helpers, exporters, sample presets, editorial image assets, and project configuration files for updating your Git repository.
 
-**Andaaz Se** is a family recipe preservation platform designed to bring generations together through food, memories, and the unique cooking styles passed down within families.
+Intentionally excluded:
+- Frontend UI: `src/App.tsx`, `src/main.tsx`, `src/index.css`, `index.html`, `src/components/*`
+- Express backend server: `server.ts`
 
-It aims to transform cooking videos, voice recordings, and family recipes into beautifully organised digital recipe diaries — preserving not just the ingredients and instructions, but the personal touch behind every dish.
+## Included Files (Updated)
 
----
+### AI Intelligence, RAG & Agent
+- `src/server/prompt.ts` — Updated `ANDAAZ_SYSTEM_INSTRUCTION`, `ANDAAZ_CLARIFY_INSTRUCTION`, and `ANDAAZ_RESPONSE_SCHEMA` with:
+  - `OBSERVED` / `INFERRED` / `UNKNOWN` evidence statuses
+  - Part C anti-overclassification rules (prevents labeling incomplete ingredient lists as canonical dishes like *Palak Paneer* without paneer)
+  - New required `recipeInfo` fields: `dishNameEvidence`, `dishNameBasis`, `isPartialDemonstration`, `missingSignatureIngredients`
+  - Part E spoken transcript fidelity rules (never drop speech when audio/transcript exists; return `[]` when silent; ban placeholder strings in `alternativeNames`)
+- `src/server/knowledgeBase.ts` — Curated `INDIAN_CULINARY_KB` (techniques, informal measurements, regional traditions, home-cooking troubleshooting) with synonym-expanding `searchCulinaryKnowledgeBase(query, limit)`
+- `src/server/agent.ts` — Stateless multi-turn Recipe Agent (`runRecipeAgent`) with strict Source Priority (1–4) and `retrieve_cooking_knowledge` RAG tool
 
-## ✨ About the Project
+### Shared Types & Helpers
+- `src/types/andaaz.ts` — Updated with `dishNameEvidence`, `dishNameBasis`, `isPartialDemonstration`, `missingSignatureIngredients`, and honest `AnalysisMeta` audio fields (`hasVideo`, `hasAudio`, `audioSource`, `audioStreamDetected`, `audioTranscribed`, `audioWarning`, `rawTranscript`)
+- `src/types/agent.ts` — Recipe Agent request, message, tool trace, and artifact interfaces
+- `src/lib/mediaUtils.ts` — Updated with `extractAudioFromVideoDetailed()` (honest `ready` / `no_audio` / `decode_failed` reporting instead of silently returning `null`) and `extractAudioFromVideoViaServer()` (fallback calling `POST /api/extract-audio`)
+- `src/lib/exporters.ts` — Markdown export + canonical Part F JSON export (`formatRecipeAsCanonicalJson`)
+- `src/lib/samplePresets.ts` — Sample cooking demonstrations
+- `src/lib/storage.ts` — Local archive persistence helpers
 
-Every family has recipes that are remembered rather than measured. A pinch of this, a little of that, and instructions that have been passed down through generations.
+### Assets & Config
+- `src/assets/images/*` — Bundled editorial cooking photography
+- `.env.example`, `metadata.json`, `package.json`, `tsconfig.json`, `vite.config.ts`
 
-Andaaz Se aims to preserve these recipes digitally so that family members can access, share, and revisit them from anywhere.
-
-Rather than simply storing recipes, the platform focuses on preserving the original cooking style and memories associated with them.
-
-## 🌿 Key Features
-
-- **Family Recipe Diaries:** Organise recipes into individual family diaries, such as Dadi's Recipes, Nani's Recipes, and Mumma's Recipes.
-- **Video-Based Recipe Creation:** Convert cooking videos into structured recipes.
-- **Voice-Based Recipe Input:** Capture recipes through spoken instructions and recordings.
-- **AI-Assisted Recipe Structuring:** Transform natural cooking instructions into organised ingredients and steps while preserving the cook's original andaaz.
-- **Estimated Quantities:** Identify vague ingredient quantities without inventing exact measurements.
-- **Cooking Memories:** Preserve cooking videos, photographs, and personal notes.
-- **Shared Family Access:** Allow family members to access their shared recipe collection.
-
-*Note: Some features are planned for backend and AI integration and are not yet fully operational.*
-
-## 🛠️ Technology Stack
-
-### Frontend
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-
-### Planned Backend & AI Technologies
-- Amazon Web Services (AWS)
-- Amazon S3
-- Amazon Cognito
-- Amazon DynamoDB
-- AWS Lambda and API Gateway
-- Amazon Transcribe
-- Amazon Bedrock
-- Strands Agents
-- FFmpeg
-
-*The backend and AI integrations are under development. The technologies listed here represent the intended architecture, not necessarily completed integrations.*
-
-## 🏗️ Project Architecture
-
-The proposed workflow:
-
-1. A family member uploads a cooking video or provides a voice recording.
-2. The backend processes the media.
-3. Speech transcription and video-frame extraction generate source information.
-4. An AI agent structures the recipe while preserving the original cooking instructions.
-5. The family member reviews and edits the generated recipe.
-6. The approved recipe is saved in the appropriate family diary.
-
-## 🚀 Getting Started
-
-To run the frontend locally:
-
-### Prerequisites
-- Node.js
-- npm
-- Git
-
-### Installation
-
-Clone the repository:
-
-```bash
-git clone https://github.com/vijayanandanisingh/Andaaz-Se.git
-```
-
-Navigate to the frontend directory:
-
-```bash
-cd Andaaz-Se/web-app
-```
-
-Install dependencies:
-
-```bash
-npm install
-```
-
-Start the development server:
-
-```bash
-npm run dev
-```
-
-Open the local URL displayed in your terminal, usually:
-
-```text
-http://localhost:5173/
-```
-
-## 📁 Project Structure
-
-```text
-Andaaz-Se/
-└── web-app/
-    ├── public/
-    ├── src/
-    │   ├── assets/
-    │   ├── components/
-    │   ├── App.tsx
-    │   └── index.css
-    ├── package.json
-    ├── index.html
-    └── vite.config.ts
-```
-
-*The structure may evolve as development continues.*
-
-## 👥 Team Contributions
-
-| Team Member | Role | Key Responsibilities |
-|---|---|---|
-| Vijaya Nandani Singh | **Frontend Engineer & Application Integration Lead** | Frontend architecture, React + TypeScript development, UI/UX implementation, reusable components, GitHub repository setup, and frontend–backend–AI integration coordination. |
-| Sonali | **Backend & Cloud Infrastructure Engineer** | AWS architecture, API development, media storage, video processing, speech transcription, and backend infrastructure. |
-| Vidhi Chandra | **AI Engineer & Intelligent Recipe Processing** | Strands Agents, Amazon Bedrock integration, AI-powered recipe structuring, transcript analysis, and intelligent ingredient estimation. |
-
-## 🎯 Our Vision
-
-To make sure that no family recipe, cooking tradition, or little kitchen secret gets lost with time.
-
-Because some of the best recipes don't come from cookbooks. They come from home.
-
----
-
-**Andaaz Se — Preserving recipes, memories, and generations.**
+## Backend Developer Integration Note (since `server.ts` is excluded)
+To match the updated `src/lib/mediaUtils.ts`, `src/types/andaaz.ts`, and `src/server/prompt.ts` contracts in your separate backend:
+1. Normalize `video/quicktime` (`.mov`) to `video/mov` before sending inline video to `ai.interactions.create`.
+2. Probe and extract video audio server-side with `ffprobe` / `ffmpeg` (16 kHz mono WAV), run a verbatim transcription pass with `gemini-3.5-transcribe` (`apiVersion: "v1beta"`), and inject the verified transcript into `gemini-helium`.
+3. Expose `POST /api/extract-audio` accepting raw binary video (`video/*`) for large videos where browser `AudioContext.decodeAudioData()` fails.
+4. Return the new `AnalysisMeta` audio verification fields (`hasVideo`, `hasAudio`, `audioSource`, `audioStreamDetected`, `audioTranscribed`, `audioWarning`, `rawTranscript`).
