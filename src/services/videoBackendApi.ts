@@ -381,6 +381,22 @@ function isResultStillPending(payload: unknown): boolean {
   return status === "queued" || status === "processing" || status === "in_progress" || status === "pending";
 }
 
+function getResultFailureMessage(payload: unknown): string {
+  if (!isRecord(payload)) return "";
+  const status = readString(payload, ["status", "state"]).toLowerCase();
+  if (status !== "failed" && status !== "error") return "";
+  return (
+    readString(payload, ["error", "detail", "message", "reason"]) ||
+    `Backend reported job status "${status}".`
+  );
+}
+
+function describeObjectShape(payload: unknown): string {
+  if (!isRecord(payload)) return typeof payload;
+  const keys = Object.keys(payload);
+  return keys.length > 0 ? keys.join(", ") : "(empty object)";
+}
+
 export async function fetchProcessingResult(
   jobId: string,
   signal?: AbortSignal
@@ -402,6 +418,10 @@ export async function fetchProcessingResult(
     }
 
     const data = await readJsonOrThrow(res, "result retrieval");
+    const failure = getResultFailureMessage(data);
+    if (failure) {
+      throw new VideoBackendError(failure, "http", "result retrieval");
+    }
     if (isResultStillPending(data) && attempt < RESULT_MAX_POLL_ATTEMPTS - 1) {
       await delay(RESULT_POLL_INTERVAL_MS, signal);
       continue;
@@ -526,7 +546,11 @@ export function mapBackendResultToDraft(
   options: Pick<RunVideoPipelineOptions, "diaryTitle" | "dishPhotoUrl" | "videoObjectUrl" | "fallbackCoverUrl">
 ): BackendDraftOutput {
   const root = isRecord(payload) ? payload : {};
-  const resultObj = isRecord(root.result) ? root.result : root;
+  const resultObj = isRecord(root.result)
+    ? root.result
+    : isRecord(root.data)
+      ? root.data
+      : root;
 
   const frames = extractFrames(jobId, resultObj);
   const { rawTranscript, segments } = extractTranscriptInfo(resultObj);
@@ -680,7 +704,7 @@ export async function runVideoPipeline(
   onJobCreated?.(jobId);
 
   onStageChange?.(1);
-  await processUploadedVideo(
+  const processPayload = await processUploadedVideo(
     jobId,
     {
       frameCount: options.frameCount ?? DEFAULT_FRAME_COUNT,
@@ -690,10 +714,44 @@ export async function runVideoPipeline(
   );
 
   onStageChange?.(2);
-  const resultPayload = await fetchProcessingResult(jobId, signal);
+  let resultPayload: unknown = null;
+  let resultFetchError: unknown = null;
+  try {
+    resultPayload = await fetchProcessingResult(jobId, signal);
+  } catch (err) {
+    if (err instanceof VideoBackendError && err.kind === "aborted") {
+      throw err;
+    }
+    resultFetchError = err;
+  }
 
   onStageChange?.(3);
-  const draft = mapBackendResultToDraft(jobId, resultPayload, file.name, options);
+  const primaryPayload = resultPayload ?? processPayload;
+  let draft = mapBackendResultToDraft(jobId, primaryPayload, file.name, options);
+
+  // If /result returned an envelope without usable content, try the /process payload before failing.
+  if (
+    draft.steps.length === 0 &&
+    !draft.rawTranscript &&
+    resultPayload !== null &&
+    processPayload !== null
+  ) {
+    const fromProcess = mapBackendResultToDraft(jobId, processPayload, file.name, options);
+    if (fromProcess.steps.length > 0 || fromProcess.rawTranscript) {
+      draft = fromProcess;
+    }
+  }
+
+  if (draft.steps.length === 0 && !draft.rawTranscript) {
+    if (resultFetchError instanceof VideoBackendError) {
+      throw resultFetchError;
+    }
+    throw new VideoBackendError(
+      `Backend job ${jobId} finished, but no steps, frames, or transcript were found in the response. /result keys: ${describeObjectShape(resultPayload)}; /process keys: ${describeObjectShape(processPayload)}.`,
+      "schema",
+      "result mapping"
+    );
+  }
 
   onStageChange?.(4);
   return draft;

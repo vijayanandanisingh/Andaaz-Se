@@ -756,6 +756,7 @@ export default function App() {
     setProcessingError("");
     setProcessingErrorKind("");
     setPendingDraft(null);
+    setDraftRecipe(null);
     setStageIndex(0);
     navigate("/processing");
 
@@ -1787,7 +1788,7 @@ export default function App() {
                     onClick={handleQuickDemoCapture}
                     className="rounded-xl border border-[#78846A]/40 bg-[#FFFDF9] px-4 py-2 text-xs font-medium text-[#78846A] hover:bg-[#78846A]/10"
                   >
-                    Use Demo Sample Instead
+                    Try Demo Sample (Not Your Video)
                   </button>
                 </div>
               </div>
