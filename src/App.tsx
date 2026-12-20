@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import type { ChangeEvent, FormEvent, RefObject } from "react";
 
 /**
  * ============================================================================
@@ -21,6 +22,63 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 // ---------------------------------------------------------------------------
 // 1. Types & Constants
 // ---------------------------------------------------------------------------
+
+type SourceType = "video" | "voice" | "youtube";
+type AmountType = "estimated" | "confirmed";
+
+interface Session {
+  name: string;
+  handle: string;
+  signedInAt: string;
+}
+
+interface Diary {
+  id: string;
+  title: string;
+  description: string;
+  coverUrl: string;
+  createdBy: string;
+}
+
+interface RecipeStep {
+  id: string;
+  stepNumber: number;
+  timestampSec: number;
+  timestampLabel: string;
+  originalCue: string;
+  instruction: string;
+  amount: string;
+  amountType: AmountType;
+  techniqueNotes: string;
+  frameUrl: string;
+  frameLabel: string;
+}
+
+interface Recipe {
+  id: string;
+  diaryId: string;
+  title: string;
+  sourceType: SourceType;
+  sourceLabel: string;
+  videoUrl: string;
+  youtubeEmbedUrl: string;
+  finalDishPhotoUrl: string;
+  prepNote: string;
+  rawTranscript: string;
+  isSimulated: boolean;
+  updatedAt: string;
+  steps: RecipeStep[];
+}
+
+type DraftRecipe = Omit<Recipe, "diaryId"> & { diaryId?: string };
+
+interface SimulatedDraftInput {
+  sourceType: SourceType;
+  fileName?: string;
+  youtubeUrl: string;
+  videoObjectUrl: string;
+  diaryTitle?: string;
+}
 
 const STORAGE_KEYS = {
   SESSION: "andaaz_se_session_v1",
@@ -75,7 +133,7 @@ const SAMPLE_FRAME_IMAGES = {
   paneer: "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=1000&q=85",
 };
 
-const SEED_DIARIES = [
+const SEED_DIARIES: Diary[] = [
   {
     id: "diary-dadi",
     title: "Dadi's Recipes",
@@ -99,7 +157,7 @@ const SEED_DIARIES = [
   },
 ];
 
-const SEED_RECIPES = [
+const SEED_RECIPES: Recipe[] = [
   {
     id: "rec-paneer-sabzi",
     diaryId: "diary-dadi",
@@ -251,14 +309,14 @@ const SEED_RECIPES = [
 // 2. Helper Functions (Timestamp Formatting, YouTube Parsing, Safe Storage)
 // ---------------------------------------------------------------------------
 
-function formatSeconds(sec) {
+function formatSeconds(sec: number | string): string {
   const safe = Math.max(0, Math.floor(Number(sec) || 0));
   const mins = Math.floor(safe / 60);
   const rem = safe % 60;
   return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
 }
 
-function parseYouTubeEmbedUrl(url) {
+function parseYouTubeEmbedUrl(url: string): string {
   if (!url) return "";
   try {
     const trimmed = url.trim();
@@ -274,18 +332,18 @@ function parseYouTubeEmbedUrl(url) {
   }
 }
 
-function readStorage(key, fallback) {
+function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as T | null;
     return parsed ?? fallback;
   } catch {
     return fallback;
   }
 }
 
-function writeStorage(key, value) {
+function writeStorage<T>(key: string, value: T): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -297,7 +355,13 @@ function writeStorage(key, value) {
  * Simulated AI Agent Service (placeholder for AWS Transcribe + Strands Agents)
  * Never claims real transcription or frame extraction occurred.
  */
-function buildSimulatedDraft({ sourceType, fileName, youtubeUrl, videoObjectUrl, diaryTitle }) {
+function buildSimulatedDraft({
+  sourceType,
+  fileName,
+  youtubeUrl,
+  videoObjectUrl,
+  diaryTitle,
+}: SimulatedDraftInput): DraftRecipe {
   const isVoiceOnly = sourceType === "voice";
   const isVideoFile = sourceType === "video";
   const isYouTube = sourceType === "youtube";
@@ -309,7 +373,7 @@ function buildSimulatedDraft({ sourceType, fileName, youtubeUrl, videoObjectUrl,
       ? `Voice Note Recipe (${fileName || "Recording"})`
       : `Kadhai Recipe from ${fileName || "Video"}`;
 
-  const steps = [
+  const steps: RecipeStep[] = [
     {
       id: `step-${Date.now()}-1`,
       stepNumber: 1,
@@ -376,14 +440,14 @@ function buildSimulatedDraft({ sourceType, fileName, youtubeUrl, videoObjectUrl,
 
 export default function App() {
   // Persisted workspace state
-  const [session, setSession] = useState(() =>
-    readStorage(STORAGE_KEYS.SESSION, null)
+  const [session, setSession] = useState<Session | null>(() =>
+    readStorage<Session | null>(STORAGE_KEYS.SESSION, null)
   );
-  const [diaries, setDiaries] = useState(() =>
-    readStorage(STORAGE_KEYS.DIARIES, SEED_DIARIES)
+  const [diaries, setDiaries] = useState<Diary[]>(() =>
+    readStorage<Diary[]>(STORAGE_KEYS.DIARIES, SEED_DIARIES)
   );
-  const [recipes, setRecipes] = useState(() =>
-    readStorage(STORAGE_KEYS.RECIPES, SEED_RECIPES)
+  const [recipes, setRecipes] = useState<Recipe[]>(() =>
+    readStorage<Recipe[]>(STORAGE_KEYS.RECIPES, SEED_RECIPES)
   );
 
   // Navigation state synced with URL hash for Back/Forward support
@@ -397,7 +461,7 @@ export default function App() {
   const [activeRecipeId, setActiveRecipeId] = useState(SEED_RECIPES[0].id);
 
   // Auth form state
-  const [authMode, setAuthMode] = useState("signin"); // "signin" | "signup"
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin"); // "signin" | "signup"
   const [identifier, setIdentifier] = useState("meera@sharmafamily.in");
   const [password, setPassword] = useState("••••••••");
   const [memberName, setMemberName] = useState("Meera Sharma");
@@ -414,32 +478,33 @@ export default function App() {
   const [diaryError, setDiaryError] = useState("");
 
   // Create Recipe wizard state
-  const [inputMode, setInputMode] = useState("video"); // "video" | "voice" | "youtube"
-  const [videoFile, setVideoFile] = useState(null);
+  const [inputMode, setInputMode] = useState<SourceType>("video"); // "video" | "voice" | "youtube"
+  const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoPreviewUrl, setVideoPreviewUrl] = useState("");
-  const [voiceFile, setVoiceFile] = useState(null);
+  const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [voicePreviewUrl, setVoicePreviewUrl] = useState("");
   const [isRecording, setIsRecording] = useState(false);
-  const mediaRecorderRef = useRef(null);
-  const recordedChunksRef = useRef([]);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
   const [youtubeUrl, setYoutubeUrl] = useState("");
-  const [dishPhotoFile, setDishPhotoFile] = useState(null);
+  const [dishPhotoFile, setDishPhotoFile] = useState<File | null>(null);
   const [dishPhotoUrl, setDishPhotoUrl] = useState("");
   const [createError, setCreateError] = useState("");
 
   // AI Processing state
   const [stageIndex, setStageIndex] = useState(0);
-  const [pendingDraft, setPendingDraft] = useState(null);
+  const [pendingDraft, setPendingDraft] = useState<DraftRecipe | null>(null);
 
   // Editable Preview / Edit Recipe state
-  const [draftRecipe, setDraftRecipe] = useState(null);
-  const [returnAfterEdit, setReturnAfterEdit] = useState("diary"); // "diary" | "recipe"
+  const [draftRecipe, setDraftRecipe] = useState<Recipe | null>(null);
+  const [returnAfterEdit, setReturnAfterEdit] = useState<"diary" | "recipe">("diary"); // "diary" | "recipe"
   const [toastMessage, setToastMessage] = useState("");
+  const toastTimerRef = useRef<number | null>(null);
 
   // Video player ref for timestamp seeking
-  const previewVideoRef = useRef(null);
-  const savedVideoRef = useRef(null);
-  const [activeStepId, setActiveStepId] = useState(null);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const savedVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [activeStepId, setActiveStepId] = useState<string | null>(null);
 
   // Sync storage
   useEffect(() => {
@@ -467,22 +532,23 @@ export default function App() {
     }
   }, []);
 
-  const navigate = (path) => {
+  const navigate = (path: string) => {
     window.location.hash = path;
     setRoute(path);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const showToast = (msg) => {
+  const showToast = (msg: string) => {
     setToastMessage(msg);
-    window.clearTimeout(window.__andaazToastTimer);
-    window.__andaazToastTimer = window.setTimeout(() => setToastMessage(""), 3200);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToastMessage(""), 3200);
   };
 
   // Processing timer effect
   useEffect(() => {
     if (route !== "/processing" || !pendingDraft) return;
-    setStageIndex(0);
     let current = 0;
     const interval = window.setInterval(() => {
       current += 1;
@@ -520,7 +586,7 @@ export default function App() {
   // Auth Handlers (Mock local auth)
   // -------------------------------------------------------------------------
 
-  const handleAuthSubmit = (e) => {
+  const handleAuthSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setAuthNotice("");
     if (!identifier.trim() || !password.trim()) {
@@ -566,7 +632,7 @@ export default function App() {
   // Diary Handlers
   // -------------------------------------------------------------------------
 
-  const handleCreateDiary = (e) => {
+  const handleCreateDiary = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setDiaryError("");
     if (!newDiaryTitle.trim()) {
@@ -594,7 +660,7 @@ export default function App() {
   // Recipe Capture & Processing Handlers
   // -------------------------------------------------------------------------
 
-  const handleVideoFileChange = (e) => {
+  const handleVideoFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     setCreateError("");
     const file = e.target.files?.[0];
     if (!file) return;
@@ -606,7 +672,7 @@ export default function App() {
     setVideoPreviewUrl(URL.createObjectURL(file));
   };
 
-  const handleVoiceFileChange = (e) => {
+  const handleVoiceFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     setCreateError("");
     const file = e.target.files?.[0];
     if (!file) return;
@@ -651,7 +717,7 @@ export default function App() {
     }
   };
 
-  const handleDishPhotoChange = (e) => {
+  const handleDishPhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
     setCreateError("");
     const file = e.target.files?.[0];
     if (!file) return;
@@ -663,7 +729,7 @@ export default function App() {
     setDishPhotoUrl(URL.createObjectURL(file));
   };
 
-  const handleStartProcessing = (e) => {
+  const handleStartProcessing = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setCreateError("");
 
@@ -699,6 +765,7 @@ export default function App() {
       draft.finalDishPhotoUrl = dishPhotoUrl;
     }
 
+    setStageIndex(0);
     setPendingDraft(draft);
     navigate("/processing");
   };
@@ -712,6 +779,7 @@ export default function App() {
       diaryTitle: activeDiary?.title,
     });
     if (dishPhotoUrl) draft.finalDishPhotoUrl = dishPhotoUrl;
+    setStageIndex(0);
     setPendingDraft(draft);
     navigate("/processing");
   };
@@ -720,7 +788,10 @@ export default function App() {
   // Preview / Edit Handlers
   // -------------------------------------------------------------------------
 
-  const seekVideoToStep = (playerRef, step) => {
+  const seekVideoToStep = (
+    playerRef: RefObject<HTMLVideoElement | null>,
+    step: RecipeStep
+  ) => {
     setActiveStepId(step.id);
     if (playerRef.current && typeof step.timestampSec === "number") {
       try {
@@ -732,7 +803,7 @@ export default function App() {
     }
   };
 
-  const updateDraftStep = (stepId, patch) => {
+  const updateDraftStep = (stepId: string, patch: Partial<RecipeStep>) => {
     setDraftRecipe((prev) => {
       if (!prev) return prev;
       return {
@@ -742,7 +813,7 @@ export default function App() {
     });
   };
 
-  const handleReplaceStepImage = (stepId, file) => {
+  const handleReplaceStepImage = (stepId: string, file: File | undefined) => {
     if (!file || !file.type.startsWith("image/")) return;
     const url = URL.createObjectURL(file);
     updateDraftStep(stepId, {
@@ -751,7 +822,7 @@ export default function App() {
     });
   };
 
-  const handleDraftDishPhotoReplace = (file) => {
+  const handleDraftDishPhotoReplace = (file: File | undefined) => {
     if (!file || !file.type.startsWith("image/")) return;
     const url = URL.createObjectURL(file);
     setDraftRecipe((prev) => (prev ? { ...prev, finalDishPhotoUrl: url } : prev));
@@ -785,7 +856,7 @@ export default function App() {
     navigate("/recipe");
   };
 
-  const handleOpenEditForSaved = (recipe) => {
+  const handleOpenEditForSaved = (recipe: Recipe) => {
     setDraftRecipe({
       ...recipe,
       steps: recipe.steps.map((s) => ({ ...s })),
@@ -844,7 +915,7 @@ export default function App() {
             <span className="rounded-full border border-[#E8DDCC] bg-[#F7F2E8] px-3 py-1 text-[11px] font-medium text-[#78846A]">
               Family Journal • Demo MVP
             </span>
-            {isAuthenticated && (
+            {session && (
               <>
                 <button
                   type="button"
@@ -1387,11 +1458,13 @@ export default function App() {
                   1. Choose Capture Source
                 </label>
                 <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#E8DDCC] bg-[#F7F2E8] p-1">
-                  {[
-                    { id: "video", label: "A. Upload Video" },
-                    { id: "voice", label: "B. Voice Recording" },
-                    { id: "youtube", label: "C. YouTube Link" },
-                  ].map((tab) => (
+                  {(
+                    [
+                      { id: "video", label: "A. Upload Video" },
+                      { id: "voice", label: "B. Voice Recording" },
+                      { id: "youtube", label: "C. YouTube Link" },
+                    ] as const
+                  ).map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
@@ -1632,7 +1705,9 @@ export default function App() {
                       type="text"
                       value={draftRecipe.title}
                       onChange={(e) =>
-                        setDraftRecipe((prev) => ({ ...prev, title: e.target.value }))
+                        setDraftRecipe((prev) =>
+                          prev ? { ...prev, title: e.target.value } : prev
+                        )
                       }
                       className="w-full rounded-xl border border-[#E8DDCC] bg-[#F7F2E8]/60 px-3.5 py-2 text-sm font-medium outline-none focus:border-[#B65D40]"
                     />
@@ -1646,10 +1721,14 @@ export default function App() {
                       rows={3}
                       value={draftRecipe.rawTranscript}
                       onChange={(e) =>
-                        setDraftRecipe((prev) => ({
-                          ...prev,
-                          rawTranscript: e.target.value,
-                        }))
+                        setDraftRecipe((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                rawTranscript: e.target.value,
+                              }
+                            : prev
+                        )
                       }
                       className="w-full rounded-xl border border-[#E8DDCC] bg-[#F7F2E8]/60 px-3.5 py-2 text-sm outline-none focus:border-[#B65D40]"
                     />
