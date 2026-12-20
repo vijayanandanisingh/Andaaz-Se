@@ -1,5 +1,11 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import type { ChangeEvent, FormEvent, RefObject } from "react";
+import {
+  API_BASE_URL,
+  BACKEND_PROCESSING_STAGES,
+  VideoBackendError,
+  runVideoPipeline,
+} from "./services/videoBackendApi";
 
 /**
  * ============================================================================
@@ -494,6 +500,11 @@ export default function App() {
   // AI Processing state
   const [stageIndex, setStageIndex] = useState(0);
   const [pendingDraft, setPendingDraft] = useState<DraftRecipe | null>(null);
+  const [processingMode, setProcessingMode] = useState<"backend" | "simulated">("simulated");
+  const [processingJobId, setProcessingJobId] = useState("");
+  const [processingError, setProcessingError] = useState("");
+  const [processingErrorKind, setProcessingErrorKind] = useState<string>("");
+  const processingAbortRef = useRef<AbortController | null>(null);
 
   // Editable Preview / Edit Recipe state
   const [draftRecipe, setDraftRecipe] = useState<Recipe | null>(null);
@@ -546,9 +557,9 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToastMessage(""), 3200);
   };
 
-  // Processing timer effect
+  // Processing timer effect (used ONLY for simulated demo / voice / YouTube flows)
   useEffect(() => {
-    if (route !== "/processing" || !pendingDraft) return;
+    if (processingMode !== "simulated" || route !== "/processing" || !pendingDraft) return;
     let current = 0;
     const interval = window.setInterval(() => {
       current += 1;
@@ -565,7 +576,13 @@ export default function App() {
       }
     }, 650);
     return () => window.clearInterval(interval);
-  }, [route, pendingDraft, activeDiaryId]);
+  }, [processingMode, route, pendingDraft, activeDiaryId]);
+
+  useEffect(() => {
+    return () => {
+      processingAbortRef.current?.abort();
+    };
+  }, []);
 
   const activeDiary = useMemo(
     () => diaries.find((d) => d.id === activeDiaryId) || diaries[0],
@@ -729,14 +746,81 @@ export default function App() {
     setDishPhotoUrl(URL.createObjectURL(file));
   };
 
+  const startBackendVideoPipeline = async (file: File) => {
+    processingAbortRef.current?.abort();
+    const controller = new AbortController();
+    processingAbortRef.current = controller;
+
+    setProcessingMode("backend");
+    setProcessingJobId("");
+    setProcessingError("");
+    setProcessingErrorKind("");
+    setPendingDraft(null);
+    setStageIndex(0);
+    navigate("/processing");
+
+    try {
+      const backendDraft = await runVideoPipeline(file, {
+        diaryTitle: activeDiary?.title,
+        dishPhotoUrl,
+        videoObjectUrl: videoPreviewUrl,
+        fallbackCoverUrl: COVER_PRESETS[1].url,
+        signal: controller.signal,
+        onStageChange: (idx) => setStageIndex(idx),
+        onJobCreated: (id) => setProcessingJobId(id),
+      });
+
+      if (controller.signal.aborted) return;
+
+      setReturnAfterEdit("diary");
+      setDraftRecipe({
+        ...backendDraft,
+        diaryId: activeDiaryId,
+      });
+      showToast("Video processed by backend. Review and edit before saving.");
+      navigate("/preview");
+    } catch (err) {
+      if (err instanceof VideoBackendError && err.kind === "aborted") {
+        return;
+      }
+      if (err instanceof VideoBackendError) {
+        setProcessingError(err.message);
+        setProcessingErrorKind(err.kind);
+      } else {
+        setProcessingError(
+          err instanceof Error ? err.message : "Unexpected error while processing video."
+        );
+        setProcessingErrorKind("unknown");
+      }
+    } finally {
+      if (processingAbortRef.current === controller) {
+        processingAbortRef.current = null;
+      }
+    }
+  };
+
+  const handleCancelProcessing = () => {
+    processingAbortRef.current?.abort();
+    processingAbortRef.current = null;
+    setProcessingError("");
+    setProcessingErrorKind("");
+    setPendingDraft(null);
+    navigate("/create");
+  };
+
   const handleStartProcessing = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setCreateError("");
 
-    if (inputMode === "video" && !videoFile && !videoPreviewUrl) {
-      setCreateError("Please upload a cooking video file (or switch to Demo Sample below).");
+    if (inputMode === "video") {
+      if (!videoFile) {
+        setCreateError("Please upload a cooking video file (or try the Demo Sample above).");
+        return;
+      }
+      void startBackendVideoPipeline(videoFile);
       return;
     }
+
     if (inputMode === "voice" && !voiceFile && !voicePreviewUrl) {
       setCreateError("Please upload a voice recording or record a short note.");
       return;
@@ -750,14 +834,9 @@ export default function App() {
 
     const draft = buildSimulatedDraft({
       sourceType: inputMode,
-      fileName:
-        inputMode === "video"
-          ? videoFile?.name
-          : inputMode === "voice"
-            ? voiceFile?.name
-            : "",
+      fileName: inputMode === "voice" ? voiceFile?.name : "",
       youtubeUrl,
-      videoObjectUrl: videoPreviewUrl,
+      videoObjectUrl: "",
       diaryTitle: activeDiary?.title,
     });
 
@@ -765,12 +844,18 @@ export default function App() {
       draft.finalDishPhotoUrl = dishPhotoUrl;
     }
 
+    setProcessingMode("simulated");
+    setProcessingError("");
+    setProcessingErrorKind("");
+    setProcessingJobId("");
     setStageIndex(0);
     setPendingDraft(draft);
     navigate("/processing");
   };
 
   const handleQuickDemoCapture = () => {
+    processingAbortRef.current?.abort();
+    processingAbortRef.current = null;
     const draft = buildSimulatedDraft({
       sourceType: "video",
       fileName: "dadi_paneer_demo.mp4",
@@ -779,6 +864,10 @@ export default function App() {
       diaryTitle: activeDiary?.title,
     });
     if (dishPhotoUrl) draft.finalDishPhotoUrl = dishPhotoUrl;
+    setProcessingMode("simulated");
+    setProcessingError("");
+    setProcessingErrorKind("");
+    setProcessingJobId("");
     setStageIndex(0);
     setPendingDraft(draft);
     navigate("/processing");
@@ -1597,13 +1686,15 @@ export default function App() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E8DDCC] pt-4">
                 <span className="text-xs text-[#35291F]/60">
-                  Simulated MVP pipeline — no real cloud AI runs.
+                  {inputMode === "video"
+                    ? `Connected to FastAPI backend (${API_BASE_URL}) • First upload may wait while Render wakes up.`
+                    : "Simulated demo flow — current backend supports uploaded cooking videos only."}
                 </span>
                 <button
                   type="submit"
                   className="rounded-xl bg-[#B65D40] px-6 py-3 text-sm font-medium text-[#FFFDF9] hover:bg-[#9e4f35]"
                 >
-                  Start AI Processing →
+                  {inputMode === "video" ? "Upload & Process Video →" : "Start Demo Processing →"}
                 </button>
               </div>
             </form>
@@ -1622,37 +1713,97 @@ export default function App() {
               className="text-3xl font-semibold text-[#35291F]"
               style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
             >
-              Preparing Your Recipe Entry
+              {processingError ? "Video Processing Interrupted" : "Preparing Your Recipe Entry"}
             </h1>
             <p className="mt-1.5 text-xs text-[#35291F]/65">
-              Demo preview only — no actual audio transcription or video analysis is occurring.
+              {processingMode === "backend"
+                ? `FastAPI backend pipeline (${API_BASE_URL})${processingJobId ? ` • Job ${processingJobId}` : ""}`
+                : "Demo preview only — no actual audio transcription or video analysis is occurring."}
             </p>
 
             <div className="mt-7 space-y-2.5 text-left">
-              {PROCESSING_STAGES.map((stage, idx) => {
-                const done = idx < stageIndex;
-                const active = idx === stageIndex;
-                return (
-                  <div
-                    key={stage}
-                    className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${
-                      active
-                        ? "border-[#B65D40]/60 bg-[#B65D40]/8 font-medium text-[#35291F]"
-                        : done
-                          ? "border-[#78846A]/35 bg-[#78846A]/10 text-[#78846A]"
-                          : "border-[#E8DDCC] bg-[#F7F2E8]/50 text-[#35291F]/50"
-                    }`}
-                  >
-                    <span>
-                      {idx + 1}. {stage}
-                    </span>
-                    <span className="text-xs font-medium">
-                      {done ? "Done" : active ? "Working..." : "Queued"}
-                    </span>
-                  </div>
-                );
-              })}
+              {(processingMode === "backend" ? BACKEND_PROCESSING_STAGES : PROCESSING_STAGES).map(
+                (stage, idx) => {
+                  const done = idx < stageIndex;
+                  const active = idx === stageIndex && !processingError;
+                  const failed = idx === stageIndex && Boolean(processingError);
+                  return (
+                    <div
+                      key={stage}
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm ${
+                        failed
+                          ? "border-[#B65D40]/60 bg-[#B65D40]/12 font-medium text-[#B65D40]"
+                          : active
+                            ? "border-[#B65D40]/60 bg-[#B65D40]/8 font-medium text-[#35291F]"
+                            : done
+                              ? "border-[#78846A]/35 bg-[#78846A]/10 text-[#78846A]"
+                              : "border-[#E8DDCC] bg-[#F7F2E8]/50 text-[#35291F]/50"
+                      }`}
+                    >
+                      <span>
+                        {idx + 1}. {stage}
+                      </span>
+                      <span className="shrink-0 text-xs font-medium">
+                        {failed ? "Failed" : done ? "Done" : active ? "Working..." : "Queued"}
+                      </span>
+                    </div>
+                  );
+                }
+              )}
             </div>
+
+            {processingError ? (
+              <div className="mt-6 space-y-4 rounded-xl border border-[#B65D40]/35 bg-[#B65D40]/8 p-4 text-left">
+                <p className="text-xs font-medium leading-relaxed text-[#B65D40]">
+                  {processingError}
+                </p>
+                {processingErrorKind === "cors_or_network" && (
+                  <p className="text-[11px] leading-relaxed text-[#35291F]/70">
+                    If you see a CORS error in DevTools, ask Person 2 to allow{" "}
+                    <span className="font-medium">{window.location.origin}</span> in FastAPI&apos;s{" "}
+                    <span className="font-medium">CORSMiddleware</span>{" "}
+                    <span className="font-medium">allow_origins</span> setting on Render.
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCancelProcessing}
+                    className="rounded-xl border border-[#E8DDCC] bg-[#FFFDF9] px-4 py-2 text-xs font-medium text-[#35291F] hover:bg-[#F7F2E8]"
+                  >
+                    Back to Upload
+                  </button>
+                  {videoFile && (
+                    <button
+                      type="button"
+                      onClick={() => void startBackendVideoPipeline(videoFile)}
+                      className="rounded-xl bg-[#B65D40] px-4 py-2 text-xs font-medium text-[#FFFDF9] hover:bg-[#9e4f35]"
+                    >
+                      Try Again
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleQuickDemoCapture}
+                    className="rounded-xl border border-[#78846A]/40 bg-[#FFFDF9] px-4 py-2 text-xs font-medium text-[#78846A] hover:bg-[#78846A]/10"
+                  >
+                    Use Demo Sample Instead
+                  </button>
+                </div>
+              </div>
+            ) : (
+              processingMode === "backend" && (
+                <div className="mt-6 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleCancelProcessing}
+                    className="rounded-xl border border-[#E8DDCC] bg-[#FFFDF9] px-4 py-2 text-xs font-medium text-[#35291F]/75 hover:bg-[#F7F2E8]"
+                  >
+                    Cancel Upload
+                  </button>
+                </div>
+              )
+            )}
           </div>
         )}
 
@@ -1664,7 +1815,9 @@ export default function App() {
             <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E8DDCC] pb-4">
               <div>
                 <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#78846A]">
-                  Simulated Demo Draft • Review Before Saving
+                  {draftRecipe.isSimulated
+                    ? "Simulated Demo Draft • Review Before Saving"
+                    : "FastAPI Backend Draft • Review Before Saving"}
                 </span>
                 <h1
                   className="mt-1 text-3xl font-semibold text-[#35291F] sm:text-4xl"
